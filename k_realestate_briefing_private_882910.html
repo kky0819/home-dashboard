@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="ko" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>잠실·분당 푸른마을 부동산 대시보드 (2026.12.04)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: { fontFamily: { sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'] } } }
+    };
+  </script>
+  <style>
+    body { font-family: 'Noto Sans KR', 'Inter', sans-serif; -webkit-font-smoothing: antialiased; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    input[type="range"] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 999px; background: #cbd5e1; outline: none; }
+    .dark input[type="range"] { background: #334155; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #2563eb; cursor: pointer; border: 2px solid #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 min-h-screen">
+
+  <!-- 🔒 4자리 비밀번호 잠금화면 -->
+  <div id="pinOverlay" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-xs w-full text-center text-white shadow-2xl">
+      <div class="w-12 h-12 rounded-full bg-blue-600/20 text-blue-400 flex items-center justify-center mx-auto mb-3 text-xl">🔒</div>
+      <h2 class="text-base font-bold">개인 부동산 대시보드 잠금</h2>
+      <p class="text-xs text-slate-400 mt-1">설정한 4자리 비밀번호를 입력하세요</p>
+      <input id="pinInput" type="password" inputmode="numeric" maxlength="4" placeholder="••••"
+        class="mt-4 w-full text-center text-2xl tracking-[0.5em] py-2.5 rounded-xl bg-slate-800 border border-slate-700 focus:border-blue-500 outline-none" />
+      <p id="pinError" class="text-xs text-rose-400 mt-2 hidden">비밀번호가 일치하지 않습니다.</p>
+      <button onclick="checkPin()" class="mt-4 w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-sm transition">
+        잠금 해제
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 rounded-xl shadow-lg border border-slate-700 flex items-center gap-2.5 text-sm font-medium">
+      <span class="text-emerald-400">✓</span>
+      <span id="toast-message">알림 메시지</span>
+    </div>
+  </div>
+
+  <!-- Main Protected Wrapper -->
+  <div id="protectedApp" class="hidden">
+    <header class="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3.5 pb-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold shadow-sm">🏠</div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h1 class="text-base sm:text-lg font-bold tracking-tight">잠실(엘스·트리지움)·분당 푸른마을 부동산 대시보드</h1>
+                <span class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                  2026.12.04 자동 업데이트
+                </span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                기준 보유: <strong class="text-slate-700 dark:text-slate-200">분당 푸른마을 벽산 46평</strong> · 비교: <strong class="text-slate-700 dark:text-slate-200">잠실 엘스·트리지움 84㎡</strong>
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="copySummaryBtn" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+              요약 복사
+            </button>
+            <button id="themeToggleBtn" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+              🌓 테마
+            </button>
+          </div>
+        </div>
+
+        <!-- Standard 3-Tab Navigation Bar -->
+        <nav class="flex space-x-1 sm:space-x-2 overflow-x-auto" aria-label="대시보드 카테고리 탭">
+          <button data-tab="trends" class="main-tab-btn inline-flex items-center gap-2 px-4 py-3 border-b-2 border-blue-600 text-blue-600 dark:text-blue-400 font-bold text-xs sm:text-sm whitespace-nowrap transition">
+            <span>📰 부동산 동향 & 전략</span>
+          </button>
+          <button data-tab="prices" class="main-tab-btn inline-flex items-center gap-2 px-4 py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-medium text-xs sm:text-sm whitespace-nowrap transition">
+            <span>📈 시세 & 자금 시뮬레이터</span>
+          </button>
+          <button data-tab="listings" class="main-tab-btn inline-flex items-center gap-2 px-4 py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-medium text-xs sm:text-sm whitespace-nowrap transition">
+            <span>🏷️ 현재 호가 매물 리스트</span>
+            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">9건</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <!-- TAB 1: 부동산 동향 & 전략 -->
+      <div id="tab-trends" class="tab-panel space-y-6">
+        <section class="bg-gradient-to-r from-slate-900 via-slate-800 to-blue-950 text-white rounded-2xl p-5 sm:p-6 shadow-md border border-slate-700/60">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="space-y-1.5">
+              <div class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-blue-300">
+                <span class="w-2 h-2 rounded-full bg-blue-400 animate-pulse"></span>
+                핵심 시장 진단 (한 줄 결론)
+              </div>
+              <h2 class="text-lg sm:text-xl font-bold leading-snug">잠실(엘스·트리지움)은 세금·규제로 하락 전환, 분당 푸른마을은 재건축 선정으로 강보합 유지 중입니다.</h2>
+              <p class="text-xs sm:text-sm text-slate-300">잠실 급매물 증가로 트리지움 기준 갈아타기 격차가 약 3.8억 원까지 축소되었습니다.</p>
+            </div>
+            <div class="flex-shrink-0 bg-white/10 backdrop-blur-sm rounded-xl p-3.5 border border-white/10 text-right">
+              <div class="text-xs text-slate-300">핵심 분기점 D-Day</div>
+              <div class="text-base sm:text-lg font-bold text-amber-300 tabular-nums mt-0.5">2026. 12월 중순 / 12.31</div>
+              <div class="text-[11px] text-slate-300 mt-0.5">분당 정비구역 고시 · 서울 토허구역 만료</div>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-1.5 h-4 rounded-full bg-blue-600"></span>
+              <h3 class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">핵심 정책 변경사항 및 주요 뉴스 TOP 3</h3>
+            </div>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">원문 공고 및 관련 보도 바로가기 포함</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <article class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between transition">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-200/70 dark:border-emerald-800/70">분당 정비사업 정책</span>
+          <span class="text-[11px] font-medium text-slate-400 tabular-nums">성남시 · 최근</span>
+        </div>
+        <h4 class="text-sm font-bold text-slate-900 dark:text-white leading-snug">분당 2차 특별정비구역(34구역·푸른마을) 선정 및 고시 추진</h4>
+        <p class="text-xs text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">성남시 공고 기준 푸른마을(34구역, 토지등소유자 약 2,598명)이 2차 특별정비구역으로 선정되어 지정 고시를 앞두고 있습니다.</p>
+      </div>
+      <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="text-slate-400">영향: 하방 경직성 강화</span>
+          <span class="font-semibold text-emerald-600 dark:text-emerald-400">34구역 · 2,598명</span>
+        </div>
+        <a href="https://www.seongnam.go.kr/city/1000052/30001/bbsList.do?searchKeyword=%ED%8A%B9%EB%B3%84%EC%A0%95%EB%B9%84%EA%B5%AC%EC%97%AD" target="_blank" rel="noopener noreferrer"
+          class="w-full inline-flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 dark:bg-slate-800 dark:hover:bg-blue-950/60 text-slate-700 dark:text-slate-200 hover:text-blue-700 text-[11px] font-semibold transition">
+          <span>🔗 성남시청 고시/공고 원문 확인</span>
+          <span>↗</span>
+        </a>
+      </div>
+    </article>
+  
+    <article class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between transition">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-200/70 dark:border-rose-800/70">시장 동향 공식 통계</span>
+          <span class="text-[11px] font-medium text-slate-400 tabular-nums">한국부동산원 · 최근</span>
+        </div>
+        <h4 class="text-sm font-bold text-slate-900 dark:text-white leading-snug">서울 아파트값 95주 만에 하락 전환, 송파구 낙폭 확대</h4>
+        <p class="text-xs text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">서울 주간 매매가격이 하락 전환했으며, 엘스·트리지움이 속한 송파구는 4주 연속 낙폭이 커졌습니다.</p>
+      </div>
+      <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="text-slate-400">영향: 잠실 급매물 출현</span>
+          <span class="font-semibold text-rose-600 dark:text-rose-400">서울 -0.01% / 송파 -0.57%</span>
+        </div>
+        <a href="https://www.reb.or.kr/reb/na/ntt/selectNttList.do?mi=9517&bbsId=1158" target="_blank" rel="noopener noreferrer"
+          class="w-full inline-flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 dark:bg-slate-800 dark:hover:bg-blue-950/60 text-slate-700 dark:text-slate-200 hover:text-blue-700 text-[11px] font-semibold transition">
+          <span>🔗 한국부동산원 주간 아파트 가격동향</span>
+          <span>↗</span>
+        </a>
+      </div>
+    </article>
+  
+    <article class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between transition">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/70">세제 · 규제 분기점</span>
+          <span class="text-[11px] font-medium text-slate-400 tabular-nums">주요 경제지 · 최근</span>
+        </div>
+        <h4 class="text-sm font-bold text-slate-900 dark:text-white leading-snug">보유세 부담 현실화 및 서울 토허구역 만료 기로</h4>
+        <p class="text-xs text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">내년 보유세 증가와 대출 규제로 엘스(28.5~29억대)와 트리지움(27.5~28억대) 급매가 늘고 있으며 토허구역 연장이 핵심입니다.</p>
+      </div>
+      <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="text-slate-400">영향: 실거주 의무·유지비</span>
+          <span class="font-semibold text-amber-600 dark:text-amber-400">12.31 토허구역 만료</span>
+        </div>
+        <a href="https://search.naver.com/search.naver?where=news&query=%EC%9E%A0%EC%8B%A4+%EC%97%98%EC%8A%A4+%ED%8A%B9%EB%A6%AC%EC%A7%80%EC%9B%80+%EA%B8%89%EB%A7%A4+%ED%86%A0%EC%A7%80%EA%B1%B0%EB%9E%98%ED%97%88%EA%B0%80%EA%B5%AC%EC%97%AD" target="_blank" rel="noopener noreferrer"
+          class="w-full inline-flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 dark:bg-slate-800 dark:hover:bg-blue-950/60 text-slate-700 dark:text-slate-200 hover:text-blue-700 text-[11px] font-semibold transition">
+          <span>🔗 잠실 급매 · 토허구역 관련 기사 모음</span>
+          <span>↗</span>
+        </a>
+      </div>
+    </article>
+  </div>
+        </section>
+
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div class="border-b border-slate-100 dark:border-slate-800 pb-3">
+              <span class="text-xs font-semibold text-emerald-600">보유 자산 지역</span>
+              <h3 class="text-base sm:text-lg font-bold mt-0.5">분당 · 푸른마을 벽산아파트</h3>
+            </div>
+            <div class="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70">
+              <div class="text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-1">▲ 기회 요인</div>
+              <p class="text-xs sm:text-sm leading-relaxed">분당 2차 특별정비구역 선정에 이어 지정 고시가 예정대로 진행될 경우 사업 추진력이 확보되며 24억 원 선의 하방 경직성이 강화됩니다.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70">
+              <div class="text-xs font-bold text-amber-800 dark:text-amber-300 mb-1">▼ 위험 요인</div>
+              <ul class="text-xs sm:text-sm space-y-1 list-disc list-inside"><li>내년 보유세 증가에 따른 연간 현금흐름(유지비) 부담 확대</li><li>공사비 상승 및 재초환 여부에 따른 추정 분담금 증가 가능성</li></ul>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div class="border-b border-slate-100 dark:border-slate-800 pb-3">
+              <span class="text-xs font-semibold text-rose-600">관심 상급지</span>
+              <h3 class="text-base sm:text-lg font-bold mt-0.5">서울 잠실 · 엘스 & 트리지움</h3>
+            </div>
+            <div class="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70">
+              <div class="text-xs font-bold text-blue-800 dark:text-blue-300 mb-1">▲ 기회 요인 (갈아타기 관점)</div>
+              <p class="text-xs sm:text-sm leading-relaxed">보유세 부담과 규제로 엘스(29억대)뿐 아니라 트리지움(27.5~28억대) 급매도 출현하면서, 트리지움 선택 시 필요 현금 부담이 크게 낮아집니다.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70">
+              <div class="text-xs font-bold text-rose-800 dark:text-rose-300 mb-1">▼ 위험 요인</div>
+              <ul class="text-xs sm:text-sm space-y-1 list-disc list-inside"><li>12월 31일 만료 예정인 토지거래허가구역 연장 여부 (실거주 의무 등 제약)</li><li>단기 하락 추세 진행 중으로 추가 급매 출현 가능성</li></ul>
+            </div>
+          </div>
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-base font-bold">우선 검토할 대응 방향 & 점검 체크리스트</h3>
+              <span id="checklistProgressText" class="text-xs font-bold text-blue-600 tabular-nums">0 / 5 완료</span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mb-4">
+              <div id="checklistProgressBar" class="h-full bg-blue-600 transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <div id="checklistContainer" class="space-y-2.5"></div>
+          </div>
+
+          <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <h3 class="text-base font-bold mb-4">주요 일정 및 발표 타임라인</h3>
+            <ol class="relative border-l-2 border-slate-200 dark:border-slate-700 ml-2.5 space-y-5">
+    <li class="ml-5">
+      <span class="absolute -left-2 flex items-center justify-center w-3.5 h-3.5 bg-emerald-500 rounded-full ring-4 ring-white dark:ring-slate-900"></span>
+      <time class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">2026. 09. 29 ~ 11. 25</time>
+      <h4 class="text-sm font-bold mt-0.5">분당 2차 특별정비구역(푸른마을) 선정·공고</h4>
+      <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">성남시 34구역(토지등소유자 약 2,598명) 추진 공식화</p>
+    </li>
+  
+    <li class="ml-5">
+      <span class="absolute -left-2 flex items-center justify-center w-3.5 h-3.5 bg-rose-500 rounded-full ring-4 ring-white dark:ring-slate-900"></span>
+      <time class="text-xs font-semibold text-rose-600 dark:text-rose-400 tabular-nums">2026. 12. 03 (발표)</time>
+      <h4 class="text-sm font-bold mt-0.5">서울 아파트값 95주 만에 하락 전환</h4>
+      <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">서울 -0.01%, 송파구 -0.57% (엘스·트리지움 급매 출현)</p>
+    </li>
+  
+    <li class="ml-5">
+      <span class="absolute -left-2 flex items-center justify-center w-3.5 h-3.5 bg-blue-600 animate-pulse rounded-full ring-4 ring-white dark:ring-slate-900"></span>
+      <time class="text-xs font-semibold text-blue-600 dark:text-blue-400 tabular-nums">2026. 12월 중순 (예정)</time>
+      <h4 class="text-sm font-bold mt-0.5">분당 특별정비구역 지정 고시</h4>
+      <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">고시 확정 여부 및 용적률·기부채납 등 세부 계획 확인 시점</p>
+    </li>
+  
+    <li class="ml-5">
+      <span class="absolute -left-2 flex items-center justify-center w-3.5 h-3.5 bg-amber-500 rounded-full ring-4 ring-white dark:ring-slate-900"></span>
+      <time class="text-xs font-semibold text-amber-600 dark:text-amber-400 tabular-nums">2026. 12. 31 (기한)</time>
+      <h4 class="text-sm font-bold mt-0.5">서울 토지거래허가구역 만료·연장 결정</h4>
+      <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">잠실 등 국제교류복합지구 일대 규제 연장 여부 발표 주목</p>
+    </li>
+  </ol>
+          </div>
+        </section>
+
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">📚 참고 자료 · 공식 기관 및 보도 출처 바로가기</h3>
+            <span class="text-[11px] text-slate-400">클릭 시 새 창에서 원문/검색 결과 열림</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            <a href="https://www.reb.or.kr/reb/na/ntt/selectNttList.do?mi=9517&bbsId=1158" target="_blank" rel="noopener noreferrer"
+              class="p-3 rounded-xl bg-slate-50 hover:bg-blue-50 dark:bg-slate-800/70 dark:hover:bg-blue-950/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between transition">
+              <div><div class="font-bold">한국부동산원 주간동향</div><div class="text-[11px] text-slate-500 mt-0.5">공식 가격동향 통계 원문</div></div><span class="text-blue-600 font-bold">↗</span>
+            </a>
+            <a href="https://www.seongnam.go.kr/city/1000052/30001/bbsList.do?searchKeyword=%ED%8A%B9%EB%B3%84%EC%A0%95%EB%B9%84%EA%B5%AC%EC%97%AD" target="_blank" rel="noopener noreferrer"
+              class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 dark:bg-slate-800/70 dark:hover:bg-emerald-950/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between transition">
+              <div><div class="font-bold">성남시 분당 정비구역 공고</div><div class="text-[11px] text-slate-500 mt-0.5">34구역(푸른마을) 고시 조회</div></div><span class="text-emerald-600 font-bold">↗</span>
+            </a>
+            <a href="https://rt.molit.go.kr/" target="_blank" rel="noopener noreferrer"
+              class="p-3 rounded-xl bg-slate-50 hover:bg-violet-50 dark:bg-slate-800/70 dark:hover:bg-violet-950/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between transition">
+              <div><div class="font-bold">국토부 실거래가 공개시스템</div><div class="text-[11px] text-slate-500 mt-0.5">엘스·트리지움·푸른마을 실거래</div></div><span class="text-violet-600 font-bold">↗</span>
+            </a>
+            <a href="https://search.naver.com/search.naver?where=news&query=%EB%B6%84%EB%8B%B9+%ED%91%B8%EB%A5%B8%EB%A7%88%EC%9D%84+%EC%9E%AC%EA%B1%B4%EC%B6%95+%EC%9E%A0%EC%8B%A4+%EA%B8%89%EB%A7%A4" target="_blank" rel="noopener noreferrer"
+              class="p-3 rounded-xl bg-slate-50 hover:bg-amber-50 dark:bg-slate-800/70 dark:hover:bg-amber-950/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between transition">
+              <div><div class="font-bold">매일경제·뉴시스 관련 보도</div><div class="text-[11px] text-slate-500 mt-0.5">세제·토허구역·재건축 뉴스</div></div><span class="text-amber-600 font-bold">↗</span>
+            </a>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 2: 시세 & 자금 시뮬레이터 -->
+      <div id="tab-prices" class="tab-panel hidden space-y-6">
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-semibold text-slate-500">분당 푸른마을 (46평)</span>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">강보합</span>
+            </div>
+            <div class="mt-3 text-xl font-bold tabular-nums">24.0억 원</div>
+            <p class="mt-1 text-[11px] text-emerald-600 font-semibold">현재 호가: 24.0 ~ 24.5억</p>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-semibold text-slate-500">잠실 엘스 (84㎡)</span>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">하락·급매</span>
+            </div>
+            <div class="mt-3 text-xl font-bold tabular-nums text-rose-600">29.0억 원대</div>
+            <p class="mt-1 text-[11px] text-slate-400 line-through">고점 36.0억 (9월)</p>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-violet-200 dark:border-violet-900 shadow-sm">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-semibold text-slate-600">잠실 트리지움 (84㎡)</span>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700">급매 조정</span>
+            </div>
+            <div class="mt-3 text-xl font-bold tabular-nums text-violet-600">27.8억 원대</div>
+            <p class="mt-1 text-[11px] text-slate-400 line-through">고점 34.2억 (9월)</p>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <span class="text-xs font-semibold text-slate-500">푸른마을과 시세 격차</span>
+            <div class="mt-2 text-sm font-bold tabular-nums">엘스 <span class="text-rose-600">약 5.0억</span> / 트리지움 <span class="text-violet-600">약 3.8억</span></div>
+            <p class="mt-1 text-[11px] text-slate-500">트리지움 기준 갈아타기 자금 부담 대폭 완화</p>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <span class="text-xs font-semibold text-slate-500">주간 매매가격 변동</span>
+            <div class="mt-2 text-lg font-bold tabular-nums text-rose-600">송파 -0.57% <span class="text-xs text-slate-500 font-normal">/ 서울 -0.01%</span></div>
+            <p class="mt-1 text-[11px] text-slate-500">서울 95주 만 하락 · 송파 4주 연속 낙폭 확대</p>
+          </div>
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 class="text-base font-bold">시세 흐름 및 변동률 (엘스·트리지움·푸른마을)</h3>
+              <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-medium">
+                <button id="btnChartPrice" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-700 shadow-sm">시세 추이</button>
+                <button id="btnChartIndex" class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300">주간 변동률</button>
+              </div>
+            </div>
+            <div id="priceFilterBar" class="flex flex-wrap items-center gap-1.5 mb-3">
+              <button data-filter="all" class="price-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white">전체 (실거래 + 호가)</button>
+              <button data-filter="actual" class="price-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800">확정 실거래가만</button>
+              <button data-filter="asking" class="price-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800">현재 호가(급매)만</button>
+            </div>
+            <div class="relative w-full h-72"><canvas id="marketChart"></canvas></div>
+          </div>
+
+          <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+            <div>
+              <h3 class="text-base font-bold mb-3">보유 vs 잠실 이동 시뮬레이터</h3>
+              <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 mb-4">
+                <button id="presetElssBtn" type="button" class="py-1.5 px-2.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-rose-600 shadow-sm">잠실 엘스 84㎡ (29.0억)</button>
+                <button id="presetTriziumBtn" type="button" class="py-1.5 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300">잠실 트리지움 84㎡ (27.8억)</button>
+              </div>
+              <div class="space-y-4">
+                <div>
+                  <div class="flex justify-between text-xs font-medium mb-1"><span>푸른마을 46평 예상 매도가</span><span id="valBundang" class="font-bold text-emerald-600 tabular-nums">24.0억 원</span></div>
+                  <input id="rangeBundang" type="range" min="21.0" max="28.0" step="0.5" value="24" class="w-full" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs font-medium mb-1"><span id="labelJamsilTarget">잠실 엘스 84㎡ 목표 매수가</span><span id="valJamsil" class="font-bold text-rose-600 tabular-nums">29.0억 원</span></div>
+                  <input id="rangeJamsil" type="range" min="25.0" max="36.0" step="0.2" value="29" class="w-full" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs font-medium mb-1"><span>푸른마을 재건축 추정 분담금</span><span id="valContribution" class="font-bold text-blue-600 tabular-nums">3.0억 원</span></div>
+                  <input id="rangeContribution" type="range" min="1.0" max="6.0" step="0.5" value="3.0" class="w-full" />
+                </div>
+              </div>
+              <div class="mt-5 grid grid-cols-2 gap-3">
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  <div id="resSwitchLabel" class="text-[11px] text-slate-500">잠실 엘스 이동 추가 현금</div>
+                  <div id="resSwitchCash" class="text-xl font-bold tabular-nums mt-1">약 6.0억</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  <div class="text-[11px] text-slate-500">분당 보유·재건축 분담금</div>
+                  <div id="resStayCash" class="text-xl font-bold text-blue-600 tabular-nums mt-1">약 3.0억</div>
+                </div>
+              </div>
+            </div>
+            <div id="simAdvice" class="mt-4 p-3 rounded-xl bg-blue-50/80 dark:bg-blue-950/50 text-xs text-blue-900 dark:text-blue-200"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 3: 현재 호가 매물 리스트 -->
+      <div id="tab-listings" class="tab-panel hidden space-y-5">
+        <div class="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="text-xs sm:text-sm text-blue-900 dark:text-blue-200">
+            <strong>💡 단지별 주요 호가 매물 요약:</strong> 최저가 급매부터 로열동·올수리 매물까지 한눈에 비교하고, 각 카드 하단 버튼으로 <strong>네이버 부동산 해당 단지 호가 목록</strong>으로 바로 이동할 수 있습니다.
+          </div>
+          <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 text-blue-700 border border-blue-200 flex-shrink-0">낮은 가격순 정렬</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button data-complex="all" class="listing-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm">전체 매물 (9)</button>
+          <button data-complex="bundang" class="listing-filter-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">🟢 분당 푸른마을 벽산 (3)</button>
+          <button data-complex="elss" class="listing-filter-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">🔴 잠실 엘스 84㎡ (3)</button>
+          <button data-complex="trizium" class="listing-filter-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">🟣 잠실 트리지움 84㎡ (3)</button>
+        </div>
+
+        <div id="listingsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
+      <footer class="mt-6 bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+        <strong>검증 출처:</strong> 한국부동산원 주간 아파트 가격동향 · 성남시 분당 노후계획도시 특별정비구역 공고 · 매일경제 · 뉴시스
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    const REPORT_DATA = {"date":"2026.12.04","headline":"잠실(엘스·트리지움)은 세금·규제로 하락 전환, 분당 푸른마을은 재건축 선정으로 강보합 유지 중입니다.","subHeadline":"잠실 급매물 증가로 트리지움 기준 갈아타기 격차가 약 3.8억 원까지 축소되었습니다.","dDayTitle":"2026. 12월 중순 / 12.31","dDaySub":"분당 정비구역 고시 · 서울 토허구역 만료","bundangActual":24,"bundangAskingRange":"24.0 ~ 24.5억","bundangStatus":"강보합","bundangNote":"실거래가 24억 안착 · 매도 호가 방어 중","elssPeakActual":36,"elssPeakMonth":"9월","elssAsking":29,"elssStatus":"하락·급매","elssNote":"저층 급매 28.5억 출현 (고점 대비 -6~7억)","triziumPeakActual":34.2,"triziumPeakMonth":"9월","triziumAsking":27.8,"triziumStatus":"급매 조정","triziumNote":"급매 27.5~28억 선 출현 (엘스 대비 1~1.5억↓)","gapElss":"약 5.0억","gapTrizium":"약 3.8억","priceGapNote":"트리지움 기준 갈아타기 자금 부담 대폭 완화","songpaWeekly":-0.57,"seoulWeekly":-0.01,"weeklyReleaseDate":"최신 발표","weeklyNote":"서울 95주 만 하락 · 송파 4주 연속 낙폭 확대","newsList":[{"tag":"분당 정비사업 정책","color":"emerald","sourceDate":"성남시 · 최근","title":"분당 2차 특별정비구역(34구역·푸른마을) 선정 및 고시 추진","summary":"성남시 공고 기준 푸른마을(34구역, 토지등소유자 약 2,598명)이 2차 특별정비구역으로 선정되어 지정 고시를 앞두고 있습니다.","impact":"하방 경직성 강화","metric":"34구역 · 2,598명","linkLabel":"성남시청 고시/공고 원문 확인","linkUrl":"https://www.seongnam.go.kr/city/1000052/30001/bbsList.do?searchKeyword=%ED%8A%B9%EB%B3%84%EC%A0%95%EB%B9%84%EA%B5%AC%EC%97%AD"},{"tag":"시장 동향 공식 통계","color":"rose","sourceDate":"한국부동산원 · 최근","title":"서울 아파트값 95주 만에 하락 전환, 송파구 낙폭 확대","summary":"서울 주간 매매가격이 하락 전환했으며, 엘스·트리지움이 속한 송파구는 4주 연속 낙폭이 커졌습니다.","impact":"잠실 급매물 출현","metric":"서울 -0.01% / 송파 -0.57%","linkLabel":"한국부동산원 주간 아파트 가격동향","linkUrl":"https://www.reb.or.kr/reb/na/ntt/selectNttList.do?mi=9517&bbsId=1158"},{"tag":"세제 · 규제 분기점","color":"amber","sourceDate":"주요 경제지 · 최근","title":"보유세 부담 현실화 및 서울 토허구역 만료 기로","summary":"내년 보유세 증가와 대출 규제로 엘스(28.5~29억대)와 트리지움(27.5~28억대) 급매가 늘고 있으며 토허구역 연장이 핵심입니다.","impact":"실거주 의무·유지비","metric":"12.31 토허구역 만료","linkLabel":"잠실 급매 · 토허구역 관련 기사 모음","linkUrl":"https://search.naver.com/search.naver?where=news&query=%EC%9E%A0%EC%8B%A4+%EC%97%98%EC%8A%A4+%ED%8A%B9%EB%A6%AC%EC%A7%80%EC%9B%80+%EA%B8%89%EB%A7%A4+%ED%86%A0%EC%A7%80%EA%B1%B0%EB%9E%98%ED%97%88%EA%B0%80%EA%B5%AC%EC%97%AD"}],"chartLabels":["25.12","26.02","26.05","26.07","26.09 (고점)","26.10 (관망)","26.11 (급매)","현재"],"elssActualSeries":[27.5,29,31.5,34,36,33.5,null,null],"elssAskingSeries":[null,null,null,null,null,33.5,29.5,29],"triziumActualSeries":[26.2,27.6,29.8,32.2,34.2,31.8,null,null],"triziumAskingSeries":[null,null,null,null,null,31.8,28.3,27.8],"bundangActualSeries":[20.5,21.2,22,23,23.8,24,24,null],"bundangAskingSeries":[null,null,null,null,null,null,24,24.2],"bundangOpp":"분당 2차 특별정비구역 선정에 이어 지정 고시가 예정대로 진행될 경우 사업 추진력이 확보되며 24억 원 선의 하방 경직성이 강화됩니다.","bundangRisks":["내년 보유세 증가에 따른 연간 현금흐름(유지비) 부담 확대","공사비 상승 및 재초환 여부에 따른 추정 분담금 증가 가능성"],"jamsilOpp":"보유세 부담과 규제로 엘스(29억대)뿐 아니라 트리지움(27.5~28억대) 급매도 출현하면서, 트리지움 선택 시 필요 현금 부담이 크게 낮아집니다.","jamsilRisks":["12월 31일 만료 예정인 토지거래허가구역 연장 여부 (실거주 의무 등 제약)","단기 하락 추세 진행 중으로 추가 급매 출현 가능성"],"checklist":[{"tag":"대응 1 · 최우선","title":"12월 푸른마을 특별정비구역 지정 고시 확인 후 보유 유지","desc":"성남시 지정 고시 완료 여부 및 용적률·기부채납 등 세부 계획 확인"},{"tag":"대응 2 · 세무/현금","title":"내년 보유세 증가 대비 연간 현금흐름 사전 점검","desc":"공시가격 변동에 따른 재산세·종부세 증가분 추산 및 유동성 확보"},{"tag":"대응 3 · 상급지 이동","title":"12월 31일 서울 토지거래허가구역 연장 여부 확인","desc":"잠실 실거주 의무 유지 여부 및 엘스·트리지움 급매 실익 비교"},{"tag":"추가 확인 필요","title":"푸른마을 벽산 46평 추정 분담금 산출 내역 확인","desc":"추진위·주민설명회 자료를 통해 평형별 분담금 및 재초환 영향 파악"},{"tag":"추가 확인 필요","title":"잠실 엘스·트리지움 급매물 실거래 등기 및 대출 한도 점검","desc":"호가 외 실제 신고가 체결 여부와 스트레스 DSR 등 자금조달 여력 체크"}],"timeline":[{"date":"2026. 09. 29 ~ 11. 25","title":"분당 2차 특별정비구역(푸른마을) 선정·공고","desc":"성남시 34구역(토지등소유자 약 2,598명) 추진 공식화","color":"emerald"},{"date":"2026. 12. 03 (발표)","title":"서울 아파트값 95주 만에 하락 전환","desc":"서울 -0.01%, 송파구 -0.57% (엘스·트리지움 급매 출현)","color":"rose"},{"date":"2026. 12월 중순 (예정)","title":"분당 특별정비구역 지정 고시","desc":"고시 확정 여부 및 용적률·기부채납 등 세부 계획 확인 시점","color":"blue"},{"date":"2026. 12. 31 (기한)","title":"서울 토지거래허가구역 만료·연장 결정","desc":"잠실 등 국제교류복합지구 일대 규제 연장 여부 발표 주목","color":"amber"}],"sources":"한국부동산원 주간 아파트 가격동향 · 성남시 분당 노후계획도시 특별정비구역 공고 · 매일경제 · 뉴시스"};
+    const CORRECT_PIN = '3909';
+
+    function checkPin() {
+      if (document.getElementById('pinInput').value === CORRECT_PIN) {
+        document.getElementById('pinOverlay').classList.add('hidden');
+        document.getElementById('protectedApp').classList.remove('hidden');
+      } else {
+        document.getElementById('pinError').classList.remove('hidden');
+      }
+    }
+    document.getElementById('pinInput').addEventListener('keyup', (e) => { if (e.key === 'Enter') checkPin(); });
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = msg;
+      t.classList.remove('translate-y-20', 'opacity-0');
+      setTimeout(() => t.classList.add('translate-y-20', 'opacity-0'), 2500);
+    }
+
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+      if (chartInitialized) renderChart(currentChartMode);
+      showToast('테마가 전환되었습니다.');
+    });
+
+    document.getElementById('copySummaryBtn').addEventListener('click', () => {
+      const txt = '[' + REPORT_DATA.date + ' 잠실·분당 부동산 대시보드]\n' + REPORT_DATA.headline + '\n- 분당 푸른마을: ' + REPORT_DATA.bundangActual + '억 / 엘스: ' + REPORT_DATA.elssAsking + '억 / 트리지움: ' + REPORT_DATA.triziumAsking + '억';
+      navigator.clipboard.writeText(txt);
+      showToast('요약이 복사되었습니다.');
+    });
+
+    let chartInitialized = false;
+    document.querySelectorAll('.main-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetTab = btn.dataset.tab;
+        document.querySelectorAll('.main-tab-btn').forEach(b => {
+          b.className = 'main-tab-btn inline-flex items-center gap-2 px-4 py-3 border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-medium text-xs sm:text-sm whitespace-nowrap transition';
+        });
+        btn.className = 'main-tab-btn inline-flex items-center gap-2 px-4 py-3 border-b-2 border-blue-600 text-blue-600 dark:text-blue-400 font-bold text-xs sm:text-sm whitespace-nowrap transition';
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById('tab-' + targetTab).classList.remove('hidden');
+        if (targetTab === 'prices' && !chartInitialized) {
+          renderChart(currentChartMode);
+          chartInitialized = true;
+        }
+      });
+    });
+
+    let marketChart, currentChartMode = 'price', currentPriceFilter = 'all';
+    function renderChart(mode) {
+      const ctx = document.getElementById('marketChart').getContext('2d');
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#94a3b8' : '#64748b';
+      const gridColor = isDark ? 'rgba(51,65,85,0.5)' : 'rgba(226,232,240,0.8)';
+      if (marketChart) marketChart.destroy();
+
+      if (mode === 'price') {
+        document.getElementById('priceFilterBar').classList.remove('hidden');
+        const allDs = [
+          { category: 'actual', label: '잠실 엘스 84㎡ [실거래]', data: REPORT_DATA.elssActualSeries, borderColor: '#e11d48', backgroundColor: '#e11d48', borderWidth: 2.8, pointRadius: 4.5, tension: 0.2 },
+          { category: 'asking', label: '잠실 엘스 84㎡ [급매 호가]', data: REPORT_DATA.elssAskingSeries, borderColor: '#fb7185', backgroundColor: '#fb7185', borderWidth: 2.8, borderDash: [6,4], pointStyle: 'rectRot', pointRadius: 5.5, tension: 0.2 },
+          { category: 'actual', label: '잠실 트리지움 84㎡ [실거래]', data: REPORT_DATA.triziumActualSeries, borderColor: '#7c3aed', backgroundColor: '#7c3aed', borderWidth: 2.8, pointRadius: 4.5, tension: 0.2 },
+          { category: 'asking', label: '잠실 트리지움 84㎡ [급매 호가]', data: REPORT_DATA.triziumAskingSeries, borderColor: '#a78bfa', backgroundColor: '#a78bfa', borderWidth: 2.8, borderDash: [6,4], pointStyle: 'rectRot', pointRadius: 5.5, tension: 0.2 },
+          { category: 'actual', label: '분당 푸른마을 46평 [실거래]', data: REPORT_DATA.bundangActualSeries, borderColor: '#059669', backgroundColor: '#059669', borderWidth: 2.8, pointRadius: 4.5, tension: 0.2 },
+          { category: 'asking', label: '분당 푸른마을 46평 [현재 호가]', data: REPORT_DATA.bundangAskingSeries, borderColor: '#34d399', backgroundColor: '#34d399', borderWidth: 2.8, borderDash: [6,4], pointStyle: 'rectRot', pointRadius: 5.5, tension: 0.2 }
+        ];
+        const filtered = allDs.filter(ds => currentPriceFilter === 'all' || ds.category === currentPriceFilter);
+        marketChart = new Chart(ctx, {
+          type: 'line',
+          data: { labels: REPORT_DATA.chartLabels, datasets: filtered },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: textColor, font: { size: 11 }, usePointStyle: true } } }, scales: { x: { ticks: { color: textColor } }, y: { min: 18, max: 38, ticks: { color: textColor, callback: v => v + '억' }, grid: { color: gridColor } } } }
+        });
+      } else {
+        document.getElementById('priceFilterBar').classList.add('hidden');
+        marketChart = new Chart(ctx, {
+          type: 'bar',
+          data: { labels: ['서울 전체', '송파구'], datasets: [{ label: '주간 변동률 (%)', data: [REPORT_DATA.seoulWeekly, REPORT_DATA.songpaWeekly], backgroundColor: ['#64748b', '#e11d48'], borderRadius: 10, barThickness: 50 }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: textColor } } }, scales: { x: { ticks: { color: textColor } }, y: { ticks: { color: textColor, callback: v => v + '%' }, grid: { color: gridColor } } } }
+        });
+      }
+    }
+
+    document.querySelectorAll('.price-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentPriceFilter = btn.dataset.filter;
+        document.querySelectorAll('.price-filter-btn').forEach(b => b.className = 'price-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800');
+        btn.className = 'price-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white';
+        renderChart('price');
+      });
+    });
+
+    document.getElementById('btnChartPrice').addEventListener('click', () => { currentChartMode = 'price'; renderChart('price'); });
+    document.getElementById('btnChartIndex').addEventListener('click', () => { currentChartMode = 'index'; renderChart('index'); });
+
+    let selectedTargetName = '잠실 엘스';
+    document.getElementById('presetElssBtn').addEventListener('click', () => {
+      selectedTargetName = '잠실 엘스';
+      document.getElementById('rangeJamsil').value = REPORT_DATA.elssAsking;
+      document.getElementById('presetElssBtn').className = 'py-1.5 px-2.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-rose-600 shadow-sm';
+      document.getElementById('presetTriziumBtn').className = 'py-1.5 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300';
+      updateSimulator();
+    });
+    document.getElementById('presetTriziumBtn').addEventListener('click', () => {
+      selectedTargetName = '잠실 트리지움';
+      document.getElementById('rangeJamsil').value = REPORT_DATA.triziumAsking;
+      document.getElementById('presetTriziumBtn').className = 'py-1.5 px-2.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-violet-600 shadow-sm';
+      document.getElementById('presetElssBtn').className = 'py-1.5 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300';
+      updateSimulator();
+    });
+
+    function updateSimulator() {
+      const b = parseFloat(document.getElementById('rangeBundang').value);
+      const j = parseFloat(document.getElementById('rangeJamsil').value);
+      const c = parseFloat(document.getElementById('rangeContribution').value);
+      document.getElementById('labelJamsilTarget').textContent = selectedTargetName + ' 84㎡ 목표 매수가';
+      document.getElementById('resSwitchLabel').textContent = selectedTargetName + ' 이동 추가 현금';
+      document.getElementById('valBundang').textContent = b.toFixed(1) + '억 원';
+      document.getElementById('valJamsil').textContent = j.toFixed(1) + '억 원';
+      document.getElementById('valContribution').textContent = c.toFixed(1) + '억 원';
+      const switchCash = Math.max(0, (j - b) + j * 0.035);
+      const diff = switchCash - c;
+      document.getElementById('resSwitchCash').textContent = '약 ' + switchCash.toFixed(1) + '억';
+      document.getElementById('resStayCash').textContent = '약 ' + c.toFixed(1) + '억';
+      document.getElementById('simAdvice').innerHTML = diff > 0
+        ? '현재 설정 기준, <strong>' + selectedTargetName + '</strong> 이동 시 분당 재건축 유지 대비 약 <strong>' + diff.toFixed(1) + '억 원</strong>의 추가 현금이 더 필요합니다.'
+        : '현재 설정 기준, <strong>' + selectedTargetName + '</strong> 급매 매수 추가 비용이 분당 추정 분담금보다 <strong>' + Math.abs(diff).toFixed(1) + '억 원</strong> 적거나 유사합니다.';
+    }
+    ['rangeBundang', 'rangeJamsil', 'rangeContribution'].forEach(id => document.getElementById(id).addEventListener('input', updateSimulator));
+
+    const checks = REPORT_DATA.checklist.map(item => ({ ...item, checked: false }));
+    function renderChecklist() {
+      const box = document.getElementById('checklistContainer');
+      box.innerHTML = '';
+      let done = 0;
+      checks.forEach((it, idx) => {
+        if (it.checked) done++;
+        const lbl = document.createElement('label');
+        lbl.className = 'flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer';
+        lbl.innerHTML = '<input type="checkbox" ' + (it.checked ? 'checked' : '') + ' class="mt-1 w-4 h-4 rounded text-blue-600" /><div><span class="text-[11px] font-semibold text-blue-600">' + it.tag + '</span> <strong class="text-xs sm:text-sm">' + it.title + '</strong><p class="text-xs text-slate-500 mt-0.5">' + it.desc + '</p></div>';
+        lbl.querySelector('input').addEventListener('change', (e) => { checks[idx].checked = e.target.checked; renderChecklist(); });
+        box.appendChild(lbl);
+      });
+      document.getElementById('checklistProgressText').textContent = done + ' / ' + checks.length + ' 완료';
+      document.getElementById('checklistProgressBar').style.width = Math.round((done / checks.length) * 100) + '%';
+    }
+
+    const sampleListings = [
+      { complex: 'bundang', name: '분당 푸른마을 벽산', spec: '공급 152㎡(46평) · 중층 · 남향', price: '24.0억', diff: '실거래 보합', badge: '급매 · 주인거주', color: 'emerald', desc: '34구역 특별정비구역 선정, 입주 협의 가능, 내부 깔끔', url: 'https://new.land.naver.com/complexes?ms=37.3768,127.1182,16&a=APT&e=RETAIL' },
+      { complex: 'bundang', name: '분당 푸른마을 벽산', spec: '공급 152㎡(46평) · 고층 · 남동향', price: '24.3억', diff: '+0.3억', badge: '로열동 · 트인뷰', color: 'emerald', desc: '탄천 및 공원 조망 우수, 전세 8.5억 안고 매수 가능', url: 'https://new.land.naver.com/complexes?ms=37.3768,127.1182,16&a=APT&e=RETAIL' },
+      { complex: 'bundang', name: '분당 푸른마을 벽산', spec: '공급 152㎡(46평) · 고층 · 남향', price: '24.5억', diff: '+0.5억', badge: '올수리 · 특급매', color: 'emerald', desc: '샷시 포함 전체 인테리어 완료, 실거주 및 재건축 대기 최적', url: 'https://new.land.naver.com/complexes?ms=37.3768,127.1182,16&a=APT&e=RETAIL' },
+      { complex: 'elss', name: '잠실 엘스', spec: '전용 84㎡(33평) · 저층 · 남향', price: '28.5억', diff: '고점 대비 -7.5억', badge: '초급매 · 세금절세', color: 'rose', desc: '보유세 절세 목적 급매물, 잠실새내역 초역세권 동', url: 'https://new.land.naver.com/complexes/22627?ms=37.5143,127.0864,16&a=APT&e=RETAIL' },
+      { complex: 'elss', name: '잠실 엘스', spec: '전용 84㎡(33평) · 중층 · 남동향', price: '29.2억', diff: '고점 대비 -6.8억', badge: '급매 · 정상입주', color: 'rose', desc: '토지거래허가 실거주 입주 가능 매물, 기본 확장형', url: 'https://new.land.naver.com/complexes/22627?ms=37.5143,127.0864,16&a=APT&e=RETAIL' },
+      { complex: 'elss', name: '잠실 엘스', spec: '전용 84㎡(33평) · 로열층 · 남향', price: '30.5억', diff: '고점 대비 -5.5억', badge: '올수리 · 학군동', color: 'rose', desc: '잠일초·신천중 배정 로열동, 내부 올수리 상태 최상', url: 'https://new.land.naver.com/complexes/22627?ms=37.5143,127.0864,16&a=APT&e=RETAIL' },
+      { complex: 'trizium', name: '잠실 트리지움', spec: '전용 84㎡(33평) · 저층 · 남향', price: '27.5억', diff: '고점 대비 -6.7억', badge: '단지 최저가 급매', color: 'violet', desc: '트리지움 84㎡ 최저가 급매물, 가격 협의 여지 있음', url: 'https://new.land.naver.com/complexes/25824?ms=37.5105,127.0894,16&a=APT&e=RETAIL' },
+      { complex: 'trizium', name: '잠실 트리지움', spec: '전용 84㎡(33평) · 중층 · 남서향', price: '27.9억', diff: '고점 대비 -6.3억', badge: '급매 · 실입주', color: 'violet', desc: '버들초 인접 조용한 동, 빠른 잔금 조건 호가 조정', url: 'https://new.land.naver.com/complexes/25824?ms=37.5105,127.0894,16&a=APT&e=RETAIL' },
+      { complex: 'trizium', name: '잠실 트리지움', spec: '전용 84㎡(33평) · 고층 · 남향', price: '28.8억', diff: '고점 대비 -5.4억', badge: '로열층 · 확트인뷰', color: 'violet', desc: '막힘없는 남향 조망, 시스템에어컨·부분 수리 완료', url: 'https://new.land.naver.com/complexes/25824?ms=37.5105,127.0894,16&a=APT&e=RETAIL' }
+    ];
+
+    function renderListings(filter) {
+      const grid = document.getElementById('listingsGrid');
+      grid.innerHTML = '';
+      const filtered = filter === 'all' ? sampleListings : sampleListings.filter(item => item.complex === filter);
+      const badgeColors = { emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200', rose: 'bg-rose-50 text-rose-700 border-rose-200', violet: 'bg-violet-50 text-violet-700 border-violet-200' };
+      const priceColors = { emerald: 'text-emerald-600', rose: 'text-rose-600', violet: 'text-violet-600' };
+      filtered.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between';
+        card.innerHTML = '<div><div class="flex items-center justify-between gap-2 mb-2"><span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ' + badgeColors[item.color] + '">' + item.badge + '</span><span class="text-[11px] font-semibold text-slate-400">' + item.diff + '</span></div><h4 class="text-base font-bold">' + item.name + '</h4><p class="text-xs text-slate-500 mt-0.5">' + item.spec + '</p><div class="mt-3 text-2xl font-bold tabular-nums ' + priceColors[item.color] + '">' + item.price + '</div><p class="mt-2 text-xs text-slate-600 dark:text-slate-300">' + item.desc + '</p></div><div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800"><a href="' + item.url + '" target="_blank" rel="noopener noreferrer" class="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-blue-600 text-white text-xs font-semibold transition"><span>네이버 부동산 호가 목록 보기</span><span>↗</span></a></div>';
+        grid.appendChild(card);
+      });
+    }
+
+    document.querySelectorAll('.listing-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.listing-filter-btn').forEach(b => b.className = 'listing-filter-btn px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800');
+        btn.className = 'listing-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm';
+        renderListings(btn.dataset.complex);
+      });
+    });
+
+    updateSimulator();
+    renderChecklist();
+    renderListings('all');
+  </script>
+</body>
+</html>
